@@ -1,0 +1,306 @@
+import React, { useState, useRef, useEffect } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { useIDE } from '../../context/IDEContext';
+import useSWR, { mutate } from 'swr';
+import { projectsAPI } from '../../api';
+import { Bot, ChevronDown, Folder, Plus, Check, Trash2, Home, Pencil } from 'lucide-react';
+import { cn } from '../ui/core';
+import logger from '../../utils/logger';
+import { useLocale } from '../../i18n';
+
+const fetcher = (fn) => fn().then((res) => res.data);
+
+/**
+ * TitleBar - 顶部标题栏
+ * 负责项目切换与快捷操作入口，不改变业务逻辑。
+ */
+export function TitleBar({ projectName, chapterTitle, rightActions, aiHint }) {
+  const navigate = useNavigate();
+  const { projectId } = useParams();
+  const { state, dispatch } = useIDE();
+  const { t, locale, setLocale } = useLocale();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [langMenuOpen, setLangMenuOpen] = useState(false);
+  const [createMode, setCreateMode] = useState(false);
+  const [newProjectName, setNewProjectName] = useState('');
+  const [creating, setCreating] = useState(false);
+  const menuRef = useRef(null);
+  const langMenuRef = useRef(null);
+
+  const { data: projects = [] } = useSWR(
+    'all-projects',
+    () => fetcher(projectsAPI.list),
+    { revalidateOnFocus: false }
+  );
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) {
+        setMenuOpen(false);
+        setCreateMode(false);
+      }
+      if (langMenuRef.current && !langMenuRef.current.contains(e.target)) {
+        setLangMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const languageOptions = [
+    { locale: 'zh-CN', label: t('titleBar.uiLanguageZh') },
+    { locale: 'en-US', label: t('titleBar.uiLanguageEn') },
+  ];
+
+  const currentLanguageLabel =
+    languageOptions.find((opt) => opt.locale === locale)?.label || String(locale || 'zh-CN');
+
+  const handleSwitchLanguage = (nextLocale) => {
+    if (!nextLocale || nextLocale === locale) return;
+    const targetLabel = languageOptions.find((opt) => opt.locale === nextLocale)?.label || nextLocale;
+    if (!confirm(t('titleBar.switchLanguageConfirm', { target: targetLabel }))) return;
+    setLocale(nextLocale);
+    setLangMenuOpen(false);
+  };
+
+  const handleCreateProject = async () => {
+    if (!newProjectName.trim()) return;
+    setCreating(true);
+    try {
+      const res = await projectsAPI.create({ name: newProjectName.trim() });
+      mutate('all-projects');
+      setNewProjectName('');
+      setCreateMode(false);
+      setMenuOpen(false);
+      navigate(`/project/${res.data.id}/session`);
+    } catch (error) {
+      logger.error('Failed to create project:', error);
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleDeleteProject = async (id, e) => {
+    e.stopPropagation();
+    if (!confirm(t('titleBar.deleteProjectConfirm'))) return;
+    try {
+      await projectsAPI.delete(id);
+      mutate('all-projects');
+      if (id === projectId) {
+        navigate('/');
+      }
+    } catch (error) {
+      logger.error('Failed to delete project:', error);
+    }
+  };
+
+  const handleRenameProject = async (project, e) => {
+    e.stopPropagation();
+    const nextName = prompt(t('titleBar.renameProjectPrompt'), project?.name || '');
+    if (nextName == null) return;
+    const trimmed = String(nextName).trim();
+    if (!trimmed) {
+      alert(t('titleBar.renameProjectEmpty'));
+      return;
+    }
+    try {
+      await projectsAPI.rename(project.id, { name: trimmed });
+      await mutate('all-projects');
+    } catch (error) {
+      const detail = error?.response?.data?.detail || error?.response?.data?.error;
+      alert(t('titleBar.renameProjectFailed', { message: detail || error?.message || 'Unknown error' }));
+    }
+  };
+
+  const effectiveProjectName =
+    projectName || projects.find((p) => p?.id === projectId)?.name || '';
+
+  return (
+    <div className="h-10 min-h-[40px] bg-[var(--vscode-sidebar-bg)] border-b border-[var(--vscode-sidebar-border)] flex items-center justify-between px-4 select-none flex-shrink-0">
+      <div className="flex items-center gap-3">
+        <button
+          onClick={() => navigate('/')}
+          className="flex flex-col leading-none hover:text-[var(--vscode-fg)] transition-colors"
+          title={t('titleBar.backToHome')}
+        >
+          <span className="brand-logo text-xl text-[var(--vscode-fg)]">文枢</span>
+        </button>
+
+        <div className="relative" ref={menuRef}>
+          <button
+            onClick={() => {
+              setLangMenuOpen(false);
+              setMenuOpen(!menuOpen);
+            }}
+            className={cn(
+              'flex items-center gap-2 px-3 py-1.5 rounded-[6px] text-sm transition-colors',
+              menuOpen
+                ? 'bg-[var(--vscode-list-active)] text-[var(--vscode-list-active-fg)]'
+                : 'text-[var(--vscode-fg-subtle)] hover:bg-[var(--vscode-list-hover)] hover:text-[var(--vscode-fg)]'
+            )}
+          >
+            <Folder size={14} />
+            <span className="max-w-[120px] truncate">{effectiveProjectName || t('titleBar.selectProject')}</span>
+            <ChevronDown size={12} className={cn('transition-transform', menuOpen && 'rotate-180')} />
+          </button>
+
+          {menuOpen && (
+            <div className="absolute left-0 top-full mt-1 w-64 glass-panel border border-[var(--vscode-sidebar-border)] rounded-[6px] py-1 z-50 soft-dropdown">
+              <div className="px-3 py-2 text-xs font-bold text-[var(--vscode-fg-subtle)] uppercase">{t('titleBar.myProjects')}</div>
+
+              <div className="max-h-48 overflow-y-auto">
+                {projects.map((project) => (
+                  <div
+                    key={project.id}
+                    onClick={() => {
+                      navigate(`/project/${project.id}/session`);
+                      setMenuOpen(false);
+                    }}
+                    className="w-full flex items-center gap-2 px-3 py-2 text-sm text-[var(--vscode-fg)] hover:bg-[var(--vscode-list-hover)] transition-colors cursor-pointer group"
+                  >
+                    <Folder size={14} className="text-[var(--vscode-fg-subtle)] flex-shrink-0" />
+                    <span className="flex-1 text-left truncate">{project.name}</span>
+                    {project.id === projectId && (
+                      <Check size={14} className="text-[var(--vscode-focus-border)] flex-shrink-0" />
+                    )}
+                    <button
+                      onClick={(e) => handleRenameProject(project, e)}
+                      className="opacity-70 group-hover:opacity-100 p-1 hover:bg-[var(--vscode-list-hover)] rounded text-[var(--vscode-fg-subtle)] hover:text-[var(--vscode-fg)] transition-all flex-shrink-0"
+                      title={t('titleBar.renameProject')}
+                      aria-label={t('titleBar.renameProject')}
+                    >
+                      <Pencil size={12} />
+                    </button>
+                    <button
+                      onClick={(e) => handleDeleteProject(project.id, e)}
+                      className="opacity-0 group-hover:opacity-100 p-1 hover:bg-red-50 rounded text-[var(--vscode-fg-subtle)] hover:text-red-500 transition-all flex-shrink-0"
+                      title={t('titleBar.deleteProject')}
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              <div className="border-t border-[var(--vscode-sidebar-border)] my-1" />
+
+              {createMode ? (
+                <div className="px-3 py-2">
+                  <input
+                    type="text"
+                    value={newProjectName}
+                    onChange={(e) => setNewProjectName(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && handleCreateProject()}
+                    placeholder={t('titleBar.newProjectPlaceholder')}
+                    className="w-full text-xs py-1.5 px-2 border border-[var(--vscode-input-border)] rounded-[6px] focus:border-[var(--vscode-focus-border)] focus:ring-1 focus:ring-[var(--vscode-focus-border)] outline-none bg-[var(--vscode-input-bg)] text-[var(--vscode-fg)]"
+                    autoFocus
+                  />
+                  <div className="flex gap-2 mt-2">
+                    <button
+                      onClick={handleCreateProject}
+                      disabled={creating || !newProjectName.trim()}
+                      className="flex-1 py-1.5 bg-[var(--vscode-list-active)] text-[var(--vscode-list-active-fg)] text-xs rounded-[6px] hover:opacity-90 disabled:opacity-50"
+                    >
+                      {creating ? t('titleBar.creating') : t('titleBar.createBtn')}
+                    </button>
+                    <button
+                      onClick={() => {
+                        setCreateMode(false);
+                        setNewProjectName('');
+                      }}
+                      className="py-1.5 px-3 text-xs text-[var(--vscode-fg-subtle)] hover:bg-[var(--vscode-list-hover)] rounded-[6px]"
+                    >
+                      {t('titleBar.cancelBtn')}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  onClick={() => setCreateMode(true)}
+                  className="w-full flex items-center gap-2 px-3 py-2 text-sm text-[var(--vscode-fg)] hover:bg-[var(--vscode-list-hover)] transition-colors"
+                >
+                  <Plus size={14} className="text-[var(--vscode-fg-subtle)]" />
+                  <span>{t('titleBar.newProject')}</span>
+                </button>
+              )}
+
+              <button
+                onClick={() => {
+                  navigate('/');
+                  setMenuOpen(false);
+                }}
+                className="w-full flex items-center gap-2 px-3 py-2 text-sm text-[var(--vscode-fg)] hover:bg-[var(--vscode-list-hover)] transition-colors"
+              >
+                <Home size={14} className="text-[var(--vscode-fg-subtle)]" />
+                <span>{t('titleBar.home')}</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="relative" ref={langMenuRef}>
+          <button
+            onClick={() => {
+              setMenuOpen(false);
+              setCreateMode(false);
+              setLangMenuOpen((prev) => !prev);
+            }}
+            className={cn(
+              'flex items-center gap-2 px-3 py-1.5 rounded-[6px] text-sm transition-colors',
+              langMenuOpen
+                ? 'bg-[var(--vscode-list-active)] text-[var(--vscode-list-active-fg)]'
+                : 'text-[var(--vscode-fg-subtle)] hover:bg-[var(--vscode-list-hover)] hover:text-[var(--vscode-fg)]'
+            )}
+            title={t('titleBar.uiLanguage')}
+            aria-label={t('titleBar.uiLanguage')}
+          >
+            <span className="text-xs">{currentLanguageLabel}</span>
+            <ChevronDown size={12} className={cn('transition-transform', langMenuOpen && 'rotate-180')} />
+          </button>
+
+          {langMenuOpen && (
+            <div className="absolute left-0 top-full mt-1 w-40 glass-panel border border-[var(--vscode-sidebar-border)] rounded-[6px] py-1 z-50 soft-dropdown">
+              {languageOptions.map((opt) => (
+                <button
+                  key={opt.locale}
+                  onClick={() => handleSwitchLanguage(opt.locale)}
+                  className="w-full flex items-center gap-2 px-3 py-2 text-sm text-[var(--vscode-fg)] hover:bg-[var(--vscode-list-hover)] transition-colors"
+                >
+                  <span className="flex-1 text-left">{opt.label}</span>
+                  {opt.locale === locale && <Check size={14} className="text-[var(--vscode-focus-border)] flex-shrink-0" />}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="flex-1 flex items-center justify-center gap-2 text-sm">
+        {state.unsavedChanges && <span className="text-yellow-600 text-lg">•</span>}
+        {aiHint && (
+          <span className="text-[10px] px-2 py-0.5 rounded-[999px] border border-[var(--vscode-sidebar-border)] bg-[var(--vscode-input-bg)] text-[var(--vscode-fg-subtle)]">
+            {aiHint}
+          </span>
+        )}
+        {chapterTitle && <span className="text-[var(--vscode-fg)] font-medium">{chapterTitle}</span>}
+      </div>
+
+      <div className="flex items-center gap-2">
+        {rightActions}
+        <button
+          onClick={() => dispatch({ type: 'TOGGLE_RIGHT_PANEL' })}
+          className={cn(
+            'flex items-center gap-2 px-3 py-1.5 rounded-[6px] text-sm transition-colors',
+            state.rightPanelVisible
+              ? 'bg-[var(--vscode-list-active)] text-[var(--vscode-list-active-fg)]'
+              : 'text-[var(--vscode-fg-subtle)] hover:bg-[var(--vscode-list-hover)] hover:text-[var(--vscode-fg)]'
+          )}
+          title={state.rightPanelVisible ? t('titleBar.closeAiPanel') : t('titleBar.openAiPanel')}
+          aria-label={state.rightPanelVisible ? t('titleBar.closeAiPanel') : t('titleBar.openAiPanel')}
+        >
+          <Bot size={14} />
+        </button>
+      </div>
+    </div>
+  );
+}

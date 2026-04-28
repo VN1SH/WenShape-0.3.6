@@ -1,0 +1,119 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+venv/
+env/
+ENV/
+*.egg-info/
+dist/
+build/
+*.spec
+!WenShape.spec
+
+# Local databases / caches
+*.sqlite
+*.sqlite3
+*.db
+*.tmp
+
+# Environment & Secrets (CRITICAL)
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.secret
+
+# Node.js
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# Frontend build
+frontend/dist/
+frontend/build/
+frontend/.vite/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Project data - exclude user content
+data/
+backend/data/
+
+# LLM Configuration Files (Contains API Keys) - CRITICAL
+data/llm_profiles.json
+data/agent_assignments.json
+backend/data/llm_profiles.json
+backend/data/agent_assignments.json
+
+# Logs
+*.log
+traces/
+
+# Temporary Debug Scripts (root level only, not tests/)
+/test_*.py
+/debug_*.py
+/verify_api_config.py
+backend/test_*.py
+backend/debug_*.py
+
+# Static Assets (if generated)
+backend/static/
+
+# Internal reports / plans / logs (not for repo)
+003.md
+AGENTS.md
+CLAUDE.md
+DEBUG_INSTRUCTIONS.md
+FIXES_APPLIED.md
+MVP1-ACCEPTANCE.md
+STARTUP_TROUBLESHOOTING.md
+gamma_script.md
+market.md
+docs/TODO.md
+
+# 1. 编辑.gitignore文件（Windows PowerShell命令）
+notepad .gitignore
+
+# 2. 在打开的文件中添加以下内容，保存并关闭
+build_release.py
+# Local build/runtime artifacts
+.build/
+.venv/
+_internal/
+logs/
+WenShape.exe
+*.bak_length_limit
+启动WenShape.bat
+
+# Frontend temporary extraction files
+frontend/src/pages/WritingSession_part*.txt
+frontend/src/pages/chinese_lines.json
+frontend/src/pages/cl*.json
+frontend/src/pages/cl_ascii.txt
+frontend/src/pages/i18n_replace.py
+frontend/src/pages/p1_out.txt
+frontend/src/pages/WS_content.json
+frontend/src/i18n/locales/*_full.txt
+frontend/src/i18n/locales/*_content.json
+frontend/src/i18n/locales/enus_content.json
+frontend/src/i18n/locales/zhcn_content.json
